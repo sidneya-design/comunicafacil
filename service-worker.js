@@ -1,4 +1,4 @@
-const CACHE_NAME = 'comunica-pwa-v133';
+const CACHE_NAME = 'comunica-pwa-v134';
 const urlsToCache = [
   './',
   './app.html',

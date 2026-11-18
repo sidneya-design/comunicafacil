@@ -14676,6 +14676,9 @@ if (supabaseClient) {
             // Mostra/oculta o botão Editar do Carômetro conforme papel do usuário
             // (médico só quando "dentro" de um paciente — Fase 5c)
             updateCarometroEditButtonVisibility();
+            // O primeiro render do Carômetro roda antes de sabermos o papel;
+            // pro médico, refaz já com a regra de "só dentro do paciente".
+            if (isDoctor && typeof window.reloadCarometroState === 'function') window.reloadCarometroState();
 
             applyModuleVisibility(); // Aplica visibilidade de módulos (para ambos admin e usuário)
             restoreLastActiveView();
@@ -20305,6 +20308,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // Atualizar a Interface Inteira
     async function renderCarometro(isEditing = false) {
         if (!dynamicContainer) return;
+        // Médico fora do modo paciente: a RLS deixaria ele ler os setores gerais
+        // e os de TODOS os pacientes dele misturados. Ele só deve ver o
+        // Carômetro de um paciente por vez, entrando por "Meus Pacientes".
+        if (isDoctor && !activePatientContext) {
+            if (tabsBar) tabsBar.innerHTML = '';
+            dynamicContainer.innerHTML = `
+                <div style="text-align:center; padding:40px 16px; color:#4a5568;">
+                    <i class="fas fa-id-card" aria-hidden="true" style="font-size:2.5rem; color:#a0aec0; margin-bottom:12px;"></i>
+                    <p style="font-size:1.1rem; margin:0 0 6px;">Escolha um paciente para ver o Carômetro dele.</p>
+                    <p class="media-hint" style="margin:0;">Vá em <strong>Meus Pacientes</strong> e toque no ícone <i class="fas fa-id-card" aria-hidden="true"></i> do paciente. Lá você pode editar e imprimir.</p>
+                </div>`;
+            return;
+        }
         const data = await loadState();
         dynamicContainer.innerHTML = '';
         if (tabsBar) tabsBar.innerHTML = '';
