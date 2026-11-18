@@ -14675,10 +14675,7 @@ if (supabaseClient) {
             
             // Mostra/oculta o botão Editar do Carômetro conforme papel do usuário
             // (médico só quando "dentro" de um paciente — Fase 5c)
-            const btnEditCarometro = document.getElementById('btn-edit-carometro');
-            if (btnEditCarometro) {
-                btnEditCarometro.style.display = (isAdmin || (isDoctor && activePatientContext)) ? '' : 'none';
-            }
+            updateCarometroEditButtonVisibility();
 
             applyModuleVisibility(); // Aplica visibilidade de módulos (para ambos admin e usuário)
             restoreLastActiveView();
@@ -17886,10 +17883,17 @@ function exitPatientContext() {
     if (document.querySelector('.nav-btn[data-view="view-books"]')?.classList.contains('active')) refreshBooksFrameSrc();
 }
 
+// Editar e Imprimir/PDF seguem a mesma regra: admin, ou médico "dentro" de um paciente.
 function updateCarometroEditButtonVisibility() {
+    const canEdit = isAdmin || (isDoctor && activePatientContext);
     const btnEditCarometro = document.getElementById('btn-edit-carometro');
     if (btnEditCarometro) {
-        btnEditCarometro.style.display = (isAdmin || (isDoctor && activePatientContext)) ? '' : 'none';
+        btnEditCarometro.style.display = canEdit ? '' : 'none';
+    }
+    const printWrapper = document.querySelector('#view-carometro .carometro-print-wrapper');
+    if (printWrapper) {
+        printWrapper.style.display = canEdit ? '' : 'none';
+        if (!canEdit) document.getElementById('carometro-print-menu')?.setAttribute('hidden', '');
     }
 }
 
@@ -20201,6 +20205,103 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
     }
 
+    // Imprimir / PDF — scope: 'current' (setor aberto) ou 'all' (todos)
+    async function printCarometro(scope) {
+        const data = await loadState();
+        let sectors = data;
+        if (scope === 'current') {
+            sectors = data.filter(s => s.id === activeCarometroTabId);
+            if (sectors.length === 0) sectors = data.slice(0, 1);
+        }
+        if (sectors.length === 0) {
+            alert('Não há setores no Carômetro para imprimir.');
+            return;
+        }
+
+        const escAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const plainText = (html) => {
+            const d = document.createElement('div');
+            d.innerHTML = html || '';
+            return d.textContent.trim();
+        };
+
+        // nameHTML/ageHTML/titleHTML já passaram por sanitizeCarometroHTML no loadState
+        const body = sectors.map(sector => `
+            <section class="sector">
+                <h1>${sector.titleHTML || 'Sem Título'}</h1>
+                <div class="grid">
+                    ${sector.people.map(p => `
+                        <figure class="card">
+                            <img src="${escAttr(p.photoSrc)}" alt="${escAttr(plainText(p.nameHTML))}">
+                            <figcaption>
+                                <span class="name">${p.nameHTML || ''}</span>
+                                <span class="age">${p.ageHTML || ''}</span>
+                            </figcaption>
+                        </figure>
+                    `).join('')}
+                </div>
+            </section>
+        `).join('');
+
+        const pdfTitle = scope === 'current'
+            ? `Carômetro - ${plainText(sectors[0].titleHTML) || 'Setor'}`
+            : 'Carômetro - Todos os setores';
+
+        const docHTML = `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>${escAttr(pdfTitle)}</title>
+<style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #1a202c;
+           -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sector { break-after: page; }
+    .sector:last-child { break-after: auto; }
+    h1 { text-align: center; font-size: 22pt; margin: 0 0 8mm; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6mm; }
+    .card { margin: 0; text-align: center; break-inside: avoid; }
+    .card img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 3mm;
+                border: 1px solid #e2e8f0; display: block; }
+    figcaption { margin-top: 2mm; display: flex; flex-direction: column; }
+    .name { font-size: 12pt; font-weight: 700; }
+    .age { font-size: 10pt; color: #4a5568; margin-top: 1mm; }
+</style></head><body>${body}</body></html>`;
+
+        document.getElementById('carometro-print-frame')?.remove();
+        const frame = document.createElement('iframe');
+        frame.id = 'carometro-print-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+        document.body.appendChild(frame);
+
+        const doc = frame.contentDocument;
+        doc.open();
+        doc.write(docHTML);
+        doc.close();
+
+        // Espera as fotos carregarem (com limite) antes de abrir a impressão
+        const imgs = Array.from(doc.images);
+        await Promise.race([
+            Promise.all(imgs.map(img => img.complete ? null : new Promise(res => {
+                img.addEventListener('load', res, { once: true });
+                img.addEventListener('error', res, { once: true });
+            }))),
+            new Promise(res => setTimeout(res, 8000))
+        ]);
+
+        // O nome sugerido do PDF vem do título da página principal
+        const originalTitle = document.title;
+        document.title = pdfTitle;
+        const restore = () => {
+            document.title = originalTitle;
+            setTimeout(() => frame.remove(), 500);
+        };
+        frame.contentWindow.addEventListener('afterprint', restore, { once: true });
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        // Safari/iOS nem sempre dispara afterprint
+        setTimeout(() => { if (document.title === pdfTitle) document.title = originalTitle; }, 60000);
+    }
+
     // Atualizar a Interface Inteira
     async function renderCarometro(isEditing = false) {
         if (!dynamicContainer) return;
@@ -20408,6 +20509,40 @@ document.addEventListener('DOMContentLoaded', () => {
         // 5c) precisam re-renderizar o Carômetro já filtrado/desfiltrado pelo
         // paciente ativo, mas loadState/renderCarometro são locais a esta IIFE.
         window.reloadCarometroState = () => renderCarometro(isEditingCarometro);
+
+        // Imprimir / PDF: monta uma página limpa (só título, nome, idade e foto)
+        // num iframe escondido e chama a impressão do navegador — lá dá pra
+        // imprimir ou escolher "Salvar como PDF". Usa o estado salvo (loadState).
+        const btnPrintCarometro = document.getElementById('btn-print-carometro');
+        const printMenu = document.getElementById('carometro-print-menu');
+        if (btnPrintCarometro && printMenu) {
+            const closePrintMenu = () => {
+                printMenu.hidden = true;
+                btnPrintCarometro.setAttribute('aria-expanded', 'false');
+            };
+            btnPrintCarometro.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const willOpen = printMenu.hidden;
+                printMenu.hidden = !willOpen;
+                btnPrintCarometro.setAttribute('aria-expanded', String(willOpen));
+                if (willOpen) printMenu.querySelector('button')?.focus();
+            });
+            document.addEventListener('click', (e) => {
+                if (!printMenu.hidden && !printMenu.contains(e.target)) closePrintMenu();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !printMenu.hidden) {
+                    closePrintMenu();
+                    btnPrintCarometro.focus();
+                }
+            });
+            printMenu.querySelectorAll('[data-print-scope]').forEach(item => {
+                item.addEventListener('click', async () => {
+                    closePrintMenu();
+                    await printCarometro(item.dataset.printScope);
+                });
+            });
+        }
 
         // Toggle do Modo de Edição
         btnEditCarometro.addEventListener('click', async () => {

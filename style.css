@@ -2832,6 +2832,60 @@ button, .action-btn { touch-action: manipulation; }
     box-shadow: 0 4px 12px rgba(0, 114, 255, 0.3);
 }
 
+/* Imprimir / PDF do Carômetro */
+.carometro-print-wrapper {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.carometro-print-btn {
+    background: #ffffff;
+    color: #4c51bf;
+    border: 2px solid #c3dafe;
+}
+
+.carometro-print-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 50;
+    min-width: 210px;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+}
+
+.carometro-print-menu[hidden] {
+    display: none;
+}
+
+.carometro-print-menu button {
+    background: none;
+    border: none;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: 'Outfit', sans-serif;
+    color: #1e293b;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.carometro-print-menu button:hover,
+.carometro-print-menu button:focus-visible {
+    background: #eef2ff;
+}
+
+.view-section.editing .carometro-print-wrapper {
+    display: none;
+}
+
 .carometro-section-wrapper.hidden {
     display: none;
 }

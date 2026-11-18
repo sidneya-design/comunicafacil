@@ -1679,9 +1679,16 @@
                             <span id="patient-context-banner-carometro-text"></span>
                             <button type="button" id="btn-clear-patient-context-carometro" class="btn-secondary" style="padding:4px 10px;">Sair do modo paciente</button>
                         </div>
-                        <div class="section-edit-bar" style="padding: 0; background: transparent; border: none; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; gap: 12px; overflow: hidden;">
+                        <div class="section-edit-bar" style="padding: 0; background: transparent; border: none; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; gap: 12px; overflow: visible;">
                             <div class="carometro-tabs-wrapper" style="display: flex; align-items: center; background: #f8fafc; border-radius: 16px; padding: 5px; flex: 1; min-width: 0; overflow: hidden; box-shadow: inset 0 2px 5px rgba(0,0,0,0.03);">
                                 <div id="carometro-tabs-bar" class="carometro-tabs-bar" style="margin-bottom: 0; padding: 5px; background: transparent; box-shadow: none; flex-grow: 1; width: 100%;"></div>
+                            </div>
+                            <div class="carometro-print-wrapper" style="display: none;">
+                                <button type="button" class="edit-mode-btn carometro-print-btn" id="btn-print-carometro" aria-haspopup="true" aria-expanded="false" title="Imprimir ou salvar em PDF"><i class="fas fa-print" aria-hidden="true"></i> Imprimir / PDF</button>
+                                <div class="carometro-print-menu" id="carometro-print-menu" role="menu" hidden>
+                                    <button type="button" role="menuitem" data-print-scope="current"><i class="fas fa-file" aria-hidden="true"></i> Só o setor aberto</button>
+                                    <button type="button" role="menuitem" data-print-scope="all"><i class="fas fa-copy" aria-hidden="true"></i> Todos os setores</button>
+                                </div>
                             </div>
                             <button class="edit-mode-btn" id="btn-edit-carometro" style="flex-shrink: 0; display: none;"><i class="fas fa-pen" aria-hidden="true"></i> Editar</button>
                         </div>
@@ -2915,12 +2922,12 @@
         }
     </style>
 
-    <link rel="stylesheet" href="style.css?v=69">
+    <link rel="stylesheet" href="style.css?v=70">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script defer src="app.js?v=141"></script>
+    <script defer src="app.js?v=142"></script>
 </body>
 
 
