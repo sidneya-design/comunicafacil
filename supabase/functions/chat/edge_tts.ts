@@ -119,6 +119,10 @@ export async function edgeTtsSynthesize(
   rate = "-15%",
   timeoutMs = 60000,
 ): Promise<Uint8Array> {
+  // rate vem do cliente (ttsRate) e entra direto num atributo do SSML: só
+  // aceita o formato de porcentagem ("-15%", "+5%"); qualquer outra coisa
+  // volta pro padrão, em vez de deixar injetar tags no SSML.
+  if (!/^[+-]?\d{1,3}%$/.test(String(rate))) rate = "-15%";
   const secMsGec = generateSecMsGec();
   const query =
     `?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec}` +

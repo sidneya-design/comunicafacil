@@ -10,7 +10,22 @@ from xml.sax.saxutils import escape as xml_escape
 import edge_tts
 
 app = Flask(__name__, static_folder='.', static_url_path='')  # serve static files from project root
-CORS(app)  # Permite que o app.js local faça requisições para este servidor
+# Só o app aberto localmente (localhost/127.0.0.1 em qualquer porta, ou
+# file:// — que o navegador manda como Origin "null") pode chamar este
+# servidor. Antes era CORS liberado pra qualquer site.
+CORS(app, origins=[r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?", "null"])
+
+# A pasta servida é a raiz do projeto, onde fica o .env com a AZURE_AI_KEY:
+# sem este bloqueio, GET /.env devolvia a chave. Bloqueia qualquer arquivo ou
+# pasta começando com "." e arquivos que não são do app.
+BLOCKED_EXTENSIONS = ('.py', '.pyc', '.sql', '.md', '.txt', '.toml', '.env', '.log', '.zip')
+
+@app.before_request
+def block_sensitive_files():
+    parts = [p for p in request.path.split('/') if p]
+    if any(p.startswith('.') for p in parts) or request.path.lower().endswith(BLOCKED_EXTENSIONS) \
+            or (parts and parts[0] in ('supabase', 'scripts', 'backups', 'node_modules', '__pycache__')):
+        return jsonify({"error": "Arquivo não encontrado"}), 404
 
 # Configurações do Azure
 AZURE_URL = "https://geniantis-org.services.ai.azure.com/api/projects/proj-geniantis-agente/openai/v1/responses"
@@ -302,4 +317,9 @@ if __name__ == '__main__':
         response.headers['Expires'] = '0'
         return response
 
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    # Antes: host 0.0.0.0 + debug=True — qualquer aparelho da rede alcançava o
+    # servidor (e o debugger do Werkzeug). Agora só este computador, sem debug.
+    # Pra testar no celular na mesma rede: FLASK_HOST=0.0.0.0 python server.py
+    # (e FLASK_DEBUG=1 se precisar do debug, nunca os dois numa rede pública).
+    app.run(host=os.environ.get('FLASK_HOST', '127.0.0.1'), port=5001,
+            debug=os.environ.get('FLASK_DEBUG') == '1')

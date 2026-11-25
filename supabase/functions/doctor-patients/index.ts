@@ -65,16 +65,23 @@ Deno.serve(async (req) => {
       callerCompanyId = membership?.company_id ?? null;
     }
 
-    async function canManagePatient(patientId: string): Promise<boolean> {
-      if (!callerIsDoctor) return true; // admin já filtrado antes de chegar aqui
+    // Devolve o paciente (com o user_id dele) se quem chamou pode gerenciá-lo,
+    // ou null. As ações abaixo agem SEMPRE no user_id vindo daqui, nunca num
+    // userId do payload: antes a checagem era feita no patientId, mas a troca
+    // de senha/nome/ban ia pro userId enviado pelo cliente — um médico mandava
+    // o patientId de um paciente dele com o userId de outra conta (até do
+    // admin) e trocava a senha dela. O front ainda manda userId; ele é ignorado.
+    async function getManagedPatient(patientId: string): Promise<{ id: string; user_id: string } | null> {
       const { data: patient } = await admin
         .from("patients")
-        .select("doctor_user_id, company_id")
+        .select("id, user_id, doctor_user_id, company_id")
         .eq("id", patientId)
         .maybeSingle();
-      if (!patient) return false;
-      return patient.doctor_user_id === caller.id
+      if (!patient) return null;
+      if (!callerIsDoctor) return patient; // admin já filtrado antes de chegar aqui
+      const allowed = patient.doctor_user_id === caller.id
         || (!!callerCompanyId && patient.company_id === callerCompanyId);
+      return allowed ? patient : null;
     }
 
     const { action, payload } = await req.json();
@@ -169,33 +176,31 @@ Deno.serve(async (req) => {
       }
 
       case "setName": {
-        const { patientId, userId, name } = payload ?? {};
-        if (!patientId || !userId) return json({ error: "patientId e userId são obrigatórios." }, 400);
+        const { patientId, name } = payload ?? {};
+        if (!patientId) return json({ error: "patientId é obrigatório." }, 400);
 
-        if (!(await canManagePatient(patientId))) {
-          return json({ error: "Paciente não encontrado." }, 404);
-        }
+        const patient = await getManagedPatient(patientId);
+        if (!patient) return json({ error: "Paciente não encontrado." }, 404);
 
-        const { error: authErr } = await admin.auth.admin.updateUserById(userId, { user_metadata: { full_name: name } });
+        const { error: authErr } = await admin.auth.admin.updateUserById(patient.user_id, { user_metadata: { full_name: name } });
         if (authErr) throw authErr;
-        const { error: nameErr } = await admin.from("patients").update({ name }).eq("id", patientId);
+        const { error: nameErr } = await admin.from("patients").update({ name }).eq("id", patient.id);
         if (nameErr) throw nameErr;
 
         return json({ ok: true });
       }
 
       case "setPassword": {
-        const { patientId, userId, password } = payload ?? {};
-        if (!patientId || !userId) return json({ error: "patientId e userId são obrigatórios." }, 400);
+        const { patientId, password } = payload ?? {};
+        if (!patientId) return json({ error: "patientId é obrigatório." }, 400);
         if (!password || String(password).length < 6) {
           return json({ error: "A senha precisa ter ao menos 6 caracteres." }, 400);
         }
 
-        if (!(await canManagePatient(patientId))) {
-          return json({ error: "Paciente não encontrado." }, 404);
-        }
+        const patient = await getManagedPatient(patientId);
+        if (!patient) return json({ error: "Paciente não encontrado." }, 404);
 
-        const { error } = await admin.auth.admin.updateUserById(userId, { password });
+        const { error } = await admin.auth.admin.updateUserById(patient.user_id, { password });
         if (error) throw error;
 
         return json({ ok: true });
@@ -203,18 +208,17 @@ Deno.serve(async (req) => {
 
       // Desativa/reativa sem apagar — mesmo mecanismo (ban) de admin-users.
       case "setActive": {
-        const { patientId, userId, active } = payload ?? {};
-        if (!patientId || !userId) return json({ error: "patientId e userId são obrigatórios." }, 400);
+        const { patientId, active } = payload ?? {};
+        if (!patientId) return json({ error: "patientId é obrigatório." }, 400);
 
-        if (!(await canManagePatient(patientId))) {
-          return json({ error: "Paciente não encontrado." }, 404);
-        }
+        const patient = await getManagedPatient(patientId);
+        if (!patient) return json({ error: "Paciente não encontrado." }, 404);
 
-        const { error: authErr } = await admin.auth.admin.updateUserById(userId, {
+        const { error: authErr } = await admin.auth.admin.updateUserById(patient.user_id, {
           ban_duration: active ? "none" : "876000h",
         });
         if (authErr) throw authErr;
-        const { error: activeErr } = await admin.from("patients").update({ active }).eq("id", patientId);
+        const { error: activeErr } = await admin.from("patients").update({ active }).eq("id", patient.id);
         if (activeErr) throw activeErr;
 
         return json({ ok: true });

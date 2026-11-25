@@ -192,11 +192,43 @@ async function uploadToSupabaseStorage(bucket, path, file) {
 // em texto, descartando qualquer outra tag/atributo — nunca confia que o
 // HTML já salvo (banco, ou o que o execCommand produziu) está limpo, porque
 // isso volta a ser injetado via innerHTML no player (renderCurrentPlaylistItem).
+//
+// Lê HTML não confiável sem executar nada. NUNCA usar um <div> do documento
+// (document.createElement('div').innerHTML = ...) pra isso: mesmo fora da
+// página, um <img src=x onerror=...> ali dispara na hora — a "limpeza" virava
+// o próprio ponto de XSS. O documento do DOMParser é inerte (sem scripts, sem
+// carregar imagens, sem handlers).
+function parseInertHtml(html) {
+    return new DOMParser().parseFromString(String(html), 'text/html').body;
+}
+
+// true só pra links http:// ou https:// (bloqueia javascript:, data: etc.).
+function isSafeHttpUrl(value) {
+    try {
+        const { protocol } = new URL(String(value), window.location.href);
+        // file: só quando o próprio app foi aberto como arquivo (teste local),
+        // pra links relativos tipo "Midias/video2.mp4" continuarem abrindo.
+        return protocol === 'http:' || protocol === 'https:'
+            || (protocol === 'file:' && window.location.protocol === 'file:');
+    } catch (e) {
+        return false;
+    }
+}
+
+// Escapa texto pra entrar num atributo HTML entre aspas (src="...", alt="...").
+function escapeHtmlAttr(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
 function sanitizeWordHtml(html) {
     if (!html) return '';
     const safeColor = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d.,\s%]+\)|[a-zA-Z]+)$/;
-    const temp = document.createElement('div');
-    temp.innerHTML = html;
+    const temp = parseInertHtml(html);
     const walk = (source, target) => {
         source.childNodes.forEach(child => {
             if (child.nodeType === Node.TEXT_NODE) {
@@ -234,9 +266,7 @@ function sanitizeWordHtml(html) {
 // formatação nenhuma (Exercício com Slides), já que aí é texto puro mesmo.
 function stripWordHtml(html) {
     if (!html) return '';
-    const temp = document.createElement('div');
-    temp.innerHTML = html;
-    return temp.textContent || '';
+    return parseInertHtml(html).textContent || '';
 }
 
 // Preto ou branco por trás do texto, conforme o brilho da cor de fundo (fórmula
@@ -4126,7 +4156,7 @@ function renderExerciseCards(exercisesArray) {
         } else if (firstItem && firstItem.imageBlob instanceof Blob) {
             imgContainer.innerHTML = `<img src="${URL.createObjectURL(firstItem.imageBlob)}" class="word-btn-img" alt="" />`;
         } else if (firstItem && firstItem.image_url) {
-            imgContainer.innerHTML = `<img src="${firstItem.image_url}" class="word-btn-img" alt="" />`;
+            imgContainer.innerHTML = `<img src="${escapeHtmlAttr(firstItem.image_url)}" class="word-btn-img" alt="" />`;
         } else if (firstItem && (firstItem.word || firstItem.syllables)) {
             const displaySyllables = firstItem.word
                 ? stripWordHtml(firstItem.word)
@@ -7158,7 +7188,14 @@ function playMedia(media) {
     if (currentAudio) currentAudio.pause();
 
     if (media.media_url && !media.blob) {
-        window.open(media.media_url, '_blank');
+        // media_url vem do banco e pode ter sido gravado direto pela API (a
+        // checagem de https:// do formulário só vale pra quem usa a tela): um
+        // "javascript:..." aqui rodaria código na sessão de quem clicou.
+        if (isSafeHttpUrl(media.media_url)) {
+            window.open(media.media_url, '_blank', 'noopener');
+        } else {
+            console.warn('Link de mídia ignorado (não é http/https):', media.media_url);
+        }
         return;
     }
 
@@ -17127,7 +17164,9 @@ async function openPatientCarometroModal(patient) {
     globalSectors.forEach(sector => {
         const isVisible = overrideMap.has(sector.id) ? overrideMap.get(sector.id) : false;
         const label = document.createElement('span');
-        label.innerHTML = sector.title_html;
+        // title_html vem cru do banco (aqui não passa pelo sanitizeCarometroHTML
+        // do loadState): limpa antes, mantendo só negrito/cor.
+        label.innerHTML = sanitizeWordHtml(sector.title_html);
 
         const row = document.createElement('div');
         row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f5f5f5; border-radius:8px;';
@@ -20177,7 +20216,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="carometro-age" ${isEditing ? 'contenteditable="true"' : ''}>${person.ageHTML}</span>
                 </div>
                 <div class="photo-wrapper">
-                    <img src="${person.photoSrc}" alt="Foto" class="carometro-photo">
+                    <img src="${escapeHtmlAttr(person.photoSrc)}" alt="Foto" class="carometro-photo">
                 </div>
             </div>
         `;

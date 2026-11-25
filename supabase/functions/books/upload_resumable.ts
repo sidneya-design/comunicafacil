@@ -42,15 +42,33 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Não autenticado." }), { status: 401 });
   }
 
+  // Mesma régua da policy de envio do bucket books (admin, editor ou médico):
+  // esta função usa a service_role e passava por cima dela — qualquer logado,
+  // até paciente, enviava livro.
+  const { data: roleRow } = await supabase.from("user_roles").select("role").eq("user_id", userId).maybeSingle();
+  if (!["admin", "editor", "doctor"].includes(roleRow?.role ?? "")) {
+    return new Response(JSON.stringify({ error: "Sem permissão para enviar livros." }), { status: 403 });
+  }
+
   const form = await req.formData();
   const file = form.get("file") as File | null;
   const chunkIndex = Number(form.get("chunkIndex"));
   const totalChunks = Number(form.get("totalChunks"));
-  const fileName = (form.get("fileName") as string) ?? "unknown";
+  // Limite de 200 MB do book-reader em pedaços: sem teto, dava pra mandar
+  // totalChunks gigante e deixar a função remontando lixo indefinidamente.
+  if (!Number.isInteger(chunkIndex) || !Number.isInteger(totalChunks)
+      || totalChunks < 1 || totalChunks > 400 || chunkIndex < 0 || chunkIndex >= totalChunks) {
+    return new Response(JSON.stringify({ error: "chunkIndex/totalChunks inválidos." }), { status: 400 });
+  }
+  // Nome e tmpPath vêm do cliente e viram caminho no storage: só letras,
+  // números, ponto, hífen e sublinhado (sem "/" nem "..").
+  const safeSegment = (v: string) => v.replace(/[^A-Za-z0-9._-]/g, "_").replace(/\.{2,}/g, "_").slice(0, 120);
+  const originalName = String(form.get("fileName") ?? "unknown").trim().slice(0, 200) || "unknown";
+  const fileName = safeSegment(originalName) || "unknown"; // só pro caminho no storage
   // tmpPath prefixado pelo userId: um chunk de upload em andamento de um
   // usuário nunca colide/sobrescreve o de outro, mesmo que ambos mandem o
   // mesmo tmpPath por acidente ou de propósito.
-  const clientTmpPath = (form.get("tmpPath") as string) ?? crypto.randomUUID();
+  const clientTmpPath = safeSegment((form.get("tmpPath") as string) ?? "") || crypto.randomUUID();
   const tmpPath = `${userId}/${clientTmpPath}`;
 
   if (!file) {
@@ -107,7 +125,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: finalUpload.error.message }), { status: 500 });
     }
     await supabase.from("books").insert({
-      title: fileName,
+      title: originalName,
       mime_type: file.type,
       file_path: finalPath,
       uploaded_by: userId,
