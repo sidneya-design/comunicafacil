@@ -225,6 +225,13 @@ function escapeHtmlAttr(value) {
         .replace(/>/g, '&gt;');
 }
 
+// Valor como string JS dentro de um atributo on*="..." (ex.: onclick="f(${...})").
+// Só escapar o HTML não basta: o navegador decodifica &#39; de volta para ' antes
+// de rodar o JS. JSON.stringify monta a string JS; o escape protege o atributo.
+function jsStringAttr(value) {
+    return escapeHtmlAttr(JSON.stringify(String(value ?? '')));
+}
+
 function sanitizeWordHtml(html) {
     if (!html) return '';
     const safeColor = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d.,\s%]+\)|[a-zA-Z]+)$/;
@@ -2538,7 +2545,7 @@ function getPreposicaoDoDa(name) {
 function getPlayerIconHTML(player, index, size = '26px') {
     if (player.avatar && (player.avatar.startsWith('data:') || player.avatar.includes('/opponents/'))) {
         const borderCol = index === 0 ? '#3b82f6' : '#a855f7';
-        return `<img src="${player.avatar}" alt="${player.name}" style="width:${size};height:${size};border-radius:50%;object-fit:cover;border:2px solid ${borderCol};vertical-align:middle;display:inline-block;" />`;
+        return `<img src="${escapeHtmlAttr(player.avatar)}" alt="${escapeHtmlAttr(player.name)}" style="width:${size};height:${size};border-radius:50%;object-fit:cover;border:2px solid ${borderCol};vertical-align:middle;display:inline-block;" />`;
     }
     if (index === 0) {
         return '🐘';
@@ -9331,7 +9338,7 @@ function renderStrengthsPlayerLegend() {
     legend.innerHTML = getStrengthsActivePlayers().map((player, index) => `
         <span class="strengths-player-chip ${index === activeStrengthsPlayerIndex ? 'active' : ''}">
             <span class="strengths-player-pin player-${index + 1}" aria-hidden="true">${index + 1}</span>
-            ${player.name}
+            ${escapeHtmlAttr(player.name)}
         </span>
     `).join('');
 }
@@ -9364,7 +9371,7 @@ function renderStrengthsBoard() {
         tile.setAttribute('aria-label', `${index + 1}. ${space.label}`);
         const playerPins = getStrengthsActivePlayers()
             .map((player, playerIndex) => player.position === index ? `
-                <span class="strengths-player-pin player-${playerIndex + 1} ${playerIndex === activeStrengthsPlayerIndex ? 'active' : ''}" title="${player.name}" aria-label="${player.name}">
+                <span class="strengths-player-pin player-${playerIndex + 1} ${playerIndex === activeStrengthsPlayerIndex ? 'active' : ''}" title="${escapeHtmlAttr(player.name)}" aria-label="${escapeHtmlAttr(player.name)}">
                     ${playerIndex + 1}
                 </span>
             ` : '')
@@ -10825,7 +10832,7 @@ function updateJogo2SetupPlayersList() {
                 <strong style="font-size:0.95rem; color:#475569; width:120px;">${labelText}</strong>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex:1;">
-                <input type="text" id="jogo2-player-name-${i}" value="${player.name}" placeholder="${placeholderText}" style="flex:1; padding:10px 14px; border:2px solid #cbd5e1; border-radius:12px; font-family:'Outfit'; font-size:0.95rem; font-weight:700;" />
+                <input type="text" id="jogo2-player-name-${i}" value="${escapeHtmlAttr(player.name)}" placeholder="${placeholderText}" style="flex:1; padding:10px 14px; border:2px solid #cbd5e1; border-radius:12px; font-family:'Outfit'; font-size:0.95rem; font-weight:700;" />
                 
                 <!-- Botão de Upload de Foto (Apenas para humanos — Jogador 1 sempre, Jogador 2 se não for solo) -->
                 ${!(i === 1 && jogo2SoloMode) ? `
@@ -10897,7 +10904,7 @@ function renderJogo2PlayerLegend() {
         return `
             <span class="jogo2-player-chip ${index === activeJogo2PlayerIndex ? 'active' : ''}">
                 <span class="jogo2-player-pawn player-pawn-${index + 1}" aria-hidden="true" style="${player.avatar ? 'overflow:hidden;padding:0;display:inline-grid;place-items:center;' : ''}">${iconHTML}</span>
-                ${player.name}
+                ${escapeHtmlAttr(player.name)}
             </span>
         `;
     }).join('');
@@ -10992,7 +10999,7 @@ function advanceJogo2PlayerTurn() {
 
     if (isJogo2RobotTurn()) {
         if (rollBtn) rollBtn.disabled = true;
-        if (labelEl) labelEl.innerHTML = `<i class="fas fa-robot"></i> ${activePlayer.name} Pensando...`;
+        if (labelEl) labelEl.innerHTML = `<i class="fas fa-robot"></i> ${escapeHtmlAttr(activePlayer.name)} Pensando...`;
         
         triggerOpponentQuote('turnStart');
         const waitForAnimation = () => {
@@ -11050,7 +11057,7 @@ function renderJogo2Board() {
                 if (player.position !== index) return '';
                 const iconHTML = getPlayerIconHTML(player, playerIndex, '100%');
                 return `
-                    <span class="jogo2-player-pawn player-pawn-${playerIndex + 1} ${playerIndex === activeJogo2PlayerIndex ? 'active' : ''}" title="${player.name}" aria-label="${player.name}" style="${player.avatar ? 'overflow:hidden;padding:0;' : ''}">
+                    <span class="jogo2-player-pawn player-pawn-${playerIndex + 1} ${playerIndex === activeJogo2PlayerIndex ? 'active' : ''}" title="${escapeHtmlAttr(player.name)}" aria-label="${escapeHtmlAttr(player.name)}" style="${player.avatar ? 'overflow:hidden;padding:0;' : ''}">
                         ${iconHTML}
                     </span>
                 `;
@@ -11302,19 +11309,19 @@ function renderJogo2CustomQuestionsList() {
             getJogo2VirtueMeta(c.virtue).color
         };">
             <div class="jogo2-custom-question-content">
-                <strong>${c.icon} ${c.question}</strong>
-                <span>Certa: ${c.options[c.answerIndex]}</span>
+                <strong>${escapeHtmlAttr(c.icon)} ${escapeHtmlAttr(c.question)}</strong>
+                <span>Certa: ${escapeHtmlAttr(c.options?.[c.answerIndex])}</span>
                 <span style="font-size: 0.72rem; color: #94a3b8; display: flex; gap: 8px;">
                     <span>Categoria: ${getJogo2VirtueMeta(c.virtue).label}</span>
                     <strong>•</strong>
-                    <span style="color: #a855f7; font-weight: 850;">${c.spaceNumber && Number(c.spaceNumber) > 0 ? `Casa ${c.spaceNumber}` : 'Qualquer casa'}</span>
+                    <span style="color: #a855f7; font-weight: 850;">${c.spaceNumber && Number(c.spaceNumber) > 0 ? `Casa ${Number(c.spaceNumber)}` : 'Qualquer casa'}</span>
                 </span>
             </div>
             <div style="display: flex; gap: 4px;">
-                <button class="jogo2-custom-question-edit" onclick="editJogo2CustomCard('${c.id}')" title="Editar pergunta" style="background: #f0fdf4; color: #16a34a; border: none; border-radius: 8px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; transition: all 0.2s;">
+                <button class="jogo2-custom-question-edit" onclick="editJogo2CustomCard(${jsStringAttr(c.id)})" title="Editar pergunta" style="background: #f0fdf4; color: #16a34a; border: none; border-radius: 8px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; transition: all 0.2s;">
                     <i class="fas fa-pen-to-square"></i>
                 </button>
-                <button class="jogo2-custom-question-delete" onclick="deleteJogo2CustomCard('${c.id}')" title="Excluir pergunta" style="background: #fef2f2; color: #ef4444; border: none; border-radius: 8px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; transition: all 0.2s;">
+                <button class="jogo2-custom-question-delete" onclick="deleteJogo2CustomCard(${jsStringAttr(c.id)})" title="Excluir pergunta" style="background: #fef2f2; color: #ef4444; border: none; border-radius: 8px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; transition: all 0.2s;">
                     <i class="fas fa-trash-can"></i>
                 </button>
             </div>
@@ -11681,14 +11688,14 @@ function updateJogo2Card(space, roll = null, shouldFlip = false) {
         optionsContainer.style.flexDirection = 'column';
         optionsContainer.innerHTML = `
             <div style="font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; color: #1e293b; line-height: 1.35;">
-                ${qData.question}
+                ${escapeHtmlAttr(qData.question)}
             </div>
             ${qData.options.map((opt, oIdx) => `
-                <button type="button" class="jogo2-option-btn" ${isRobotTurn ? 'disabled style="cursor:not-allowed; opacity:0.8;"' : ''} onclick="handleJogo2AnswerChoice(this, ${oIdx}, ${qData.answerIndex})">
+                <button type="button" class="jogo2-option-btn" ${isRobotTurn ? 'disabled style="cursor:not-allowed; opacity:0.8;"' : ''} onclick="handleJogo2AnswerChoice(this, ${oIdx}, ${Number(qData.answerIndex) || 0})">
                     <span style="display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#f1f5f9; color:#475569; font-size:0.75rem; font-weight:900; margin-right:4px;">
                         ${String.fromCharCode(65 + oIdx)}
                     </span>
-                    ${opt}
+                    ${escapeHtmlAttr(opt)}
                 </button>
             `).join('')}
         `;
@@ -11974,7 +11981,7 @@ function startJogo2Game() {
 
     if (isJogo2RobotTurn()) {
         if (rollBtn) rollBtn.disabled = true;
-        if (labelEl) labelEl.innerHTML = `<i class="fas fa-robot"></i> ${firstPlayer.name} Pensando...`;
+        if (labelEl) labelEl.innerHTML = `<i class="fas fa-robot"></i> ${escapeHtmlAttr(firstPlayer.name)} Pensando...`;
         speak(`Vez ${getPreposicaoDoDa(firstPlayer.name)} ${firstPlayer.name}.`);
         jogo2RobotStartTimeout = setTimeout(() => {
             if (labelEl) labelEl.innerHTML = '<i class="fas fa-sync-alt fa-spin"></i> Girando...';
@@ -12032,7 +12039,7 @@ function resetJogo2PowerMeter() {
     if (labelEl && !jogo2Rolling) {
         if (isJogo2RobotTurn()) {
             const activePlayer = getActiveJogo2Player();
-            labelEl.innerHTML = `<i class="fas fa-robot"></i> ${activePlayer.name} Jogando...`;
+            labelEl.innerHTML = `<i class="fas fa-robot"></i> ${escapeHtmlAttr(activePlayer.name)} Jogando...`;
         } else {
             labelEl.innerHTML = '<i class="fas fa-sync-alt"></i> Girar Roleta';
         }
@@ -12433,7 +12440,7 @@ function rollJogo2Die(appliedPower) {
                         rollButton.disabled = true;
                     }
                     if (labelEl) {
-                        labelEl.innerHTML = `<i class="fas fa-robot"></i> ${activePlayer.name} Jogando...`;
+                        labelEl.innerHTML = `<i class="fas fa-robot"></i> ${escapeHtmlAttr(activePlayer.name)} Jogando...`;
                     }
                     if (currentSpace.type !== 'finish') {
                         jogo2RobotAnswerTimeout = setTimeout(() => {
@@ -12584,7 +12591,7 @@ function showJogo2ChampionModal(winnerName) {
             </div>
 
             <h2 style="font-family: 'Outfit', sans-serif; font-size: 2.2rem; font-weight: 950; margin: 6px 0 10px 0; line-height: 1.15; color: #ea580c;">
-                ${winnerName}
+                ${escapeHtmlAttr(winnerName)}
             </h2>
 
             <p style="font-size: 1rem; color: #475569; font-weight: 700; margin: 8px 0 24px 0; line-height: 1.4;">
@@ -15073,7 +15080,7 @@ function populateAdminUsersCompanyFilter() {
     if (!filterSelect) return;
     const current = adminUsersCompanyFilter;
     filterSelect.innerHTML = '<option value="">Todas as empresas</option>'
-        + companiesCache.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        + companiesCache.map(c => `<option value="${escapeHtmlAttr(c.id)}">${escapeHtmlAttr(c.name)}</option>`).join('');
     if (current && companiesCache.some(c => c.id === current)) filterSelect.value = current;
     else adminUsersCompanyFilter = '';
 }
@@ -15478,7 +15485,7 @@ function populateAdminLogsCompanyFilter() {
     if (!select) return;
     const current = adminLogsCompanyFilter;
     select.innerHTML = '<option value="">Todas as empresas</option>'
-        + companiesCache.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        + companiesCache.map(c => `<option value="${escapeHtmlAttr(c.id)}">${escapeHtmlAttr(c.name)}</option>`).join('');
     if (current && companiesCache.some(c => c.id === current)) select.value = current;
     else adminLogsCompanyFilter = '';
 }
@@ -15989,7 +15996,7 @@ function populateCompanySelect() {
     const select = document.getElementById('new-user-company');
     if (!select) return;
     const current = select.value;
-    select.innerHTML = companiesCache.map(c => `<option value="${c.id}">${c.name}</option>`).join('')
+    select.innerHTML = companiesCache.map(c => `<option value="${escapeHtmlAttr(c.id)}">${escapeHtmlAttr(c.name)}</option>`).join('')
         || '<option value="">Nenhuma empresa cadastrada</option>';
     if (current && companiesCache.some(c => c.id === current)) select.value = current;
 }
@@ -16009,7 +16016,7 @@ async function populateExerciseCompanySelect(selectId, selectedCompanyId) {
         } catch (e) {}
     }
     select.innerHTML = '<option value="">Nenhuma (global, todo mundo vê)</option>'
-        + companiesCache.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        + companiesCache.map(c => `<option value="${escapeHtmlAttr(c.id)}">${escapeHtmlAttr(c.name)}</option>`).join('');
     select.value = selectedCompanyId || '';
 }
 

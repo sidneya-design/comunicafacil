@@ -10,10 +10,17 @@ from xml.sax.saxutils import escape as xml_escape
 import edge_tts
 
 app = Flask(__name__, static_folder='.', static_url_path='')  # serve static files from project root
-# Só o app aberto localmente (localhost/127.0.0.1 em qualquer porta, ou
-# file:// — que o navegador manda como Origin "null") pode chamar este
-# servidor. Antes era CORS liberado pra qualquer site.
-CORS(app, origins=[r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?", "null"])
+# Só o app aberto localmente (localhost/127.0.0.1 em qualquer porta) pode
+# chamar este servidor. Antes era CORS liberado pra qualquer site.
+# Origin "null" fica fora por padrão: além do app aberto como arquivo
+# (file://), um iframe "sandbox" de QUALQUER site também manda "null" — e
+# assim conseguia usar a chave da Azure deste computador. Pra abrir o app
+# como arquivo, use http://127.0.0.1:5001/app.html ou rode com
+# FLASK_ALLOW_FILE_ORIGIN=1 python server.py (só enquanto testa).
+CORS_ORIGINS = [r"http://localhost(:\d+)?", r"http://127\.0\.0\.1(:\d+)?"]
+if os.environ.get('FLASK_ALLOW_FILE_ORIGIN') == '1':
+    CORS_ORIGINS.append("null")
+CORS(app, origins=CORS_ORIGINS)
 
 # A pasta servida é a raiz do projeto, onde fica o .env com a AZURE_AI_KEY:
 # sem este bloqueio, GET /.env devolvia a chave. Bloqueia qualquer arquivo ou
